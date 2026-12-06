@@ -4,19 +4,15 @@ import {
   Search,
   RefreshCw,
   Maximize,
-  Monitor,
-  Grid2X2,
-  LayoutGrid,
   Wifi,
   WifiOff,
-  Video,
 } from "lucide-react";
 
 const API_URL = import.meta.env.VITE_API_URL;
 const API_KEY = import.meta.env.VITE_API_KEY;
 const MEDIAMTX_URL = import.meta.env.VITE_MEDIAMTX_URL;
 
-function App() {
+function Dashboard() {
   const [cameras, setCameras] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -27,9 +23,7 @@ function App() {
   useEffect(() => {
     const updateTheme = () => {
       const hour = new Date().getHours();
-
       const isDay = hour >= 6 && hour < 18;
-
       document.documentElement.setAttribute(
         "data-theme",
         isDay ? "light" : "dark",
@@ -40,7 +34,6 @@ function App() {
 
     // Periksa setiap menit
     const timer = setInterval(updateTheme, 60000);
-
     return () => clearInterval(timer);
   }, []);
 
@@ -275,4 +268,4 @@ function App() {
   );
 }
 
-export default App;
+export default Dashboard;

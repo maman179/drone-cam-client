@@ -5,6 +5,6 @@ import Dashboard from "./ui/Dashboard.jsx";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <Dashboard />
+    <Dashboard title="Dashboard Monitoring CCTV" />
   </StrictMode>,
 );

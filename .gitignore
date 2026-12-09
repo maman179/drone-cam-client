@@ -17,7 +17,6 @@ dist-ssr/
 build/
 *.local
 
-# Environment Variables (JANGAN UPLOAD)
 .env
 .env.*
 !.env.example

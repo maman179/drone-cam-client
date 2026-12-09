@@ -1,37 +1,55 @@
-import { updateTheme } from "../public/js/darkmode.js";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 
 import {
-  Folder,
   User,
-  Camera,
   Cctv,
   ChevronDown,
   ChevronRight,
   MonitorPlay,
-  Search,
   RefreshCw,
-  Wifi,
-  WifiOff,
   Maximize,
 } from "lucide-react";
 
-const API_URL = import.meta.env.VITE_API_URL;
-const API_KEY = import.meta.env.VITE_API_KEY;
+// Components
+import Topbar from "../components/Topbar";
+
+// Services
+import { getGroups } from "../services/cameraService";
+import { logout } from "../services/authService";
+
+// Utils
+import { updateTheme, getGreeting } from "../utils/darkmode";
+import {
+  groupCamerasByAccount,
+  filterCameras,
+  countCameras,
+} from "../utils/dashboardUtils";
+import { openFullscreen } from "../utils/fullscreen";
+
+// Environment
 const MEDIAMTX_URL = import.meta.env.VITE_MEDIAMTX_URL;
 
-export default function Dashboard() {
+export default function Dashboard({ user }) {
+  // STATE
   const [groups, setGroups] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
   const [grid, setGrid] = useState(4);
-
   const [expanded, setExpanded] = useState({});
+  const [currentTime, setCurrentTime] = useState(new Date());
 
-  // AUTO DARK / LIGHT MODE
+  // UPDATE WAKTU SETIAP MENIT
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 60000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  // DARK / LIGHT MODE
   useEffect(() => {
     updateTheme();
 
@@ -46,17 +64,7 @@ export default function Dashboard() {
       setLoading(true);
       setError("");
 
-      const response = await fetch(`${API_URL}/api/groups`, {
-        headers: {
-          "X-API-KEY": API_KEY,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error(`API Error: ${response.status}`);
-      }
-
-      const result = await response.json();
+      const result = await getGroups();
 
       if (!result.success) {
         throw new Error(result.message || "Gagal mengambil data Group Camera");
@@ -76,50 +84,25 @@ export default function Dashboard() {
   }, [fetchGroups]);
 
   // TOGGLE ACCOUNT
-  const toggle = (key) => {
+  const toggleAccount = (account) => {
     setExpanded((prev) => ({
       ...prev,
-      [key]: !prev[key],
+      [account]: !prev[account],
     }));
   };
 
-  // KELOMPOKKAN KAMERA BERDASARKAN AKUN
-  const accountGroups = {};
+  // GROUP CAMERA BY ACCOUNT
+  const accountGroups = useMemo(() => {
+    return groupCamerasByAccount(groups);
+  }, [groups]);
 
-  groups.forEach((group) => {
-    (group.cameras || []).forEach((camera) => {
-      const account = camera.account || "Tidak diketahui";
+  // FILTER CAMERA
+  const filteredAccountGroups = useMemo(() => {
+    return filterCameras(accountGroups, search);
+  }, [accountGroups, search]);
 
-      if (!accountGroups[account]) {
-        accountGroups[account] = [];
-      }
-
-      accountGroups[account].push({
-        ...camera,
-        groupName: group.name,
-        groupId: group._id,
-      });
-    });
-  });
-
-  // FILTER SEARCH
-  const filteredAccountGroups = Object.entries(accountGroups)
-    .map(([account, cameras]) => {
-      const filteredCameras = cameras.filter((camera) => {
-        const keyword = search.toLowerCase();
-
-        return (
-          camera.name?.toLowerCase().includes(keyword) ||
-          camera.ip?.toLowerCase().includes(keyword) ||
-          camera.account?.toLowerCase().includes(keyword) ||
-          camera.groupName?.toLowerCase().includes(keyword) ||
-          String(camera.id).includes(keyword)
-        );
-      });
-
-      return [account, filteredCameras];
-    })
-    .filter(([account, cameras]) => cameras.length > 0);
+  // TOTAL CAMERA
+  const totalCamera = countCameras(accountGroups);
 
   // GRID MODE
   const gridClass = {
@@ -129,118 +112,61 @@ export default function Dashboard() {
     9: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
   };
 
-  // FULLSCREEN CAMERA
-  const openFullscreen = (id) => {
-    const element = document.getElementById(`camera-${id}`);
-
-    if (element?.requestFullscreen) {
-      element.requestFullscreen();
+  // LOGOUT
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error("LOGOUT ERROR:", error);
+    } finally {
+      window.location.href = "/";
     }
   };
 
-  // TOTAL CAMERA
-  const totalCamera = Object.values(accountGroups).reduce(
-    (total, cameras) => total + cameras.length,
-    0,
-  );
-
-  // RETURN
+  // RENDER
   return (
     <div className="min-h-screen bg-slate-950 text-white">
       {/* TOPBAR */}
-      <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-4 px-4 py-4">
-          {/* LOGO */}
+      <Topbar
+        title="Dashboard Monitoring"
+        search={search}
+        setSearch={setSearch}
+        loading={loading}
+        error={error}
+        onRefresh={fetchGroups}
+        onLogout={handleLogout}
+      />
+
+      {/* MAIN CONTENT */}
+      <main className="mx-auto max-w-[1800px] space-y-6 p-4 md:p-6">
+        {/* GREETING USER */}
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-colors dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-blue-600 p-3">
-              <Camera size={25} />
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+              <User size={25} />
             </div>
 
             <div>
-              <h1 className="text-xl font-bold tracking-wide">
-                CAMERA<span className="text-blue-500">CCTV</span>
-              </h1>
-
-              <p className="text-xs text-slate-400">Camera Monitoring System</p>
+              <h2 className="text-lg font-bold text-slate-800 dark:text-white">
+                {getGreeting()}, {user?.username || "Pengguna"}
+              </h2>
             </div>
-          </div>
-
-          {/* SEARCH */}
-          <div className="relative w-full md:max-w-sm">
-            <Search
-              size={18}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-            />
-
-            <input
-              type="text"
-              placeholder="Search Camera ..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 py-3 pl-10 pr-4 text-sm text-white outline-none transition focus:border-blue-500"
-            />
-          </div>
-
-          {/* STATUS DAN GRID */}
-          <div className="flex flex-wrap items-center gap-3">
-            {/* STATUS SERVER */}
-            <div
-              className={`hidden items-center gap-2 rounded-full border px-4 py-2 sm:flex ${
-                error
-                  ? "border-red-500/20 bg-red-500/10"
-                  : loading
-                    ? "border-yellow-500/20 bg-yellow-500/10"
-                    : "border-green-500/20 bg-green-500/10"
-              }`}
-            >
-              {error ? (
-                <WifiOff size={16} className="text-red-400" />
-              ) : (
-                <Wifi
-                  size={16}
-                  className={
-                    loading ? "animate-pulse text-yellow-400" : "text-green-400"
-                  }
-                />
-              )}
-
-              <span
-                className={`text-xs font-semibold ${
-                  error
-                    ? "text-red-400"
-                    : loading
-                      ? "text-yellow-400"
-                      : "text-green-400"
-                }`}
-              >
-                {error
-                  ? "DISCONNECTED"
-                  : loading
-                    ? "CONNECTING TO SERVER"
-                    : "CONNECTED"}
-              </span>
-            </div>
-
-            {/* REFRESH */}
-            <button
-              onClick={fetchGroups}
-              disabled={loading}
-              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold transition hover:bg-blue-700 disabled:opacity-50"
-            >
-              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
           </div>
         </div>
-      </header>
 
-      {/* END TOPBAR */}
-      <main className="mx-auto max-w-[1800px] space-y-6 p-4 md:p-6">
-        {/* ERROR */}
-        {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
-            {error}
+        {/* ERROR MESSAGE */}
+        {!loading && error && (
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-red-400">
+            <p className="font-semibold">Gagal memuat data kamera</p>
+
+            <p className="mt-1 text-sm">{error}</p>
+
+            <button
+              onClick={fetchGroups}
+              className="mt-3 rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600"
+            >
+              Coba Lagi
+            </button>
           </div>
         )}
 
@@ -259,16 +185,18 @@ export default function Dashboard() {
         {/* GROUP CAMERA TREE */}
         {!loading && !error && (
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-sm">
+            {/* HEADER */}
             <h3 className="mb-5 flex items-center gap-2 text-lg font-bold">
-              <Folder className="text-blue-500" size={22} />
-              Daftar Camera
+              <Cctv className="text-blue-500" size={22} />
+              Terdaftar {totalCamera} Camera CCTV
             </h3>
 
+            {/* ACCOUNT LIST */}
             {filteredAccountGroups.map(([account, cameras]) => (
               <div key={account} className="mb-4">
-                {/* AKUN */}
+                {/* ACCOUNT HEADER */}
                 <button
-                  onClick={() => toggle(account)}
+                  onClick={() => toggleAccount(account)}
                   className="flex w-full items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 p-3 text-left transition hover:border-blue-500/50 hover:bg-slate-800"
                 >
                   {expanded[account] ? (
@@ -286,7 +214,7 @@ export default function Dashboard() {
                   </span>
                 </button>
 
-                {/* KAMERA */}
+                {/* CAMERA LIST */}
                 {expanded[account] && (
                   <div className="ml-4 mt-3 border-l border-slate-700 pl-4 sm:ml-8">
                     <div className={`grid ${gridClass[grid]} gap-4`}>
@@ -295,7 +223,7 @@ export default function Dashboard() {
                           key={`${camera.groupId}-${camera._id}-${index}`}
                           className="overflow-hidden rounded-xl border border-slate-700 bg-slate-950"
                         >
-                          {/* HEADER KAMERA */}
+                          {/* CAMERA HEADER */}
                           <div className="flex items-center justify-between gap-2 border-b border-slate-700 p-3">
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 text-xs font-bold tracking-wider text-red-500 shadow-sm shadow-red-500/20">
@@ -303,7 +231,7 @@ export default function Dashboard() {
                                   size={15}
                                   className="shrink-0 text-green-500"
                                 />
-                                <span className="h-2 w-2 animate-pulse rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)]"></span>
+                                <span className="h-2 w-2 animate-pulse rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)]" />
                                 LIVE
                               </span>
                             </div>
@@ -336,7 +264,7 @@ export default function Dashboard() {
                             </button>
                           </div>
 
-                          {/* INFORMASI KAMERA */}
+                          {/* CAMERA INFORMATION */}
                           <div className="space-y-2 p-3 text-sm">
                             <div className="flex justify-between gap-3">
                               <span className="text-slate-400">IP Address</span>
@@ -352,7 +280,7 @@ export default function Dashboard() {
               </div>
             ))}
 
-            {/* KOSONG */}
+            {/* EMPTY STATE */}
             {filteredAccountGroups.length === 0 && (
               <div className="py-12 text-center text-slate-400">
                 <MonitorPlay size={40} className="mx-auto mb-3" />
